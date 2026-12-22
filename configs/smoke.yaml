@@ -1,0 +1,4 @@
+seed: 42
+model: {channels: 24, pretrained: false, density: true, matching: full}
+data: {train: [data/synthetic/train.jsonl], val: [data/synthetic/validation.jsonl], image_size: 128, exemplar_size: 64, negative_prob: 0.2, radius: 1, tasks: all}
+train: {epochs: 1, batch_size: 4, workers: 0, lr_backbone: 0.0001, lr_head: 0.0003, weight_decay: 0.0001, warmup_epochs: 0, precision: fp32, clip_grad: 5.0, checkpoint_steps: 2, freeze_bn: false, output: runs/smoke, threshold: 0.3, peak_kernel: 3, match_radius: 8.0}

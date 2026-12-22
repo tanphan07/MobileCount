@@ -1,0 +1,32 @@
+seed: 42
+model:
+  channels: 64
+  pretrained: true
+  density: false
+  matching: full
+data:
+  train: [data/mixcount/train.jsonl]
+  val: [data/mixcount/validation.jsonl]
+  image_size: 640
+  exemplar_size: 96
+  negative_prob: 0.10
+  external_positive_prob: 0.25
+  eval_negatives: true
+  radius: 1
+  tasks: image
+train:
+  epochs: 100
+  batch_size: 16
+  workers: 4
+  lr_backbone: 0.0001
+  lr_head: 0.0003
+  weight_decay: 0.0001
+  warmup_epochs: 5
+  precision: bf16
+  clip_grad: 5.0
+  checkpoint_steps: 500
+  freeze_bn: false
+  output: runs/mobilecount_v1
+  threshold: 0.3
+  peak_kernel: 3
+  match_radius: 8.0

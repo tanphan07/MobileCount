@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>MobileCount · ONNX Demo</title>
+  <style>
+    :root { --bg:#0c1116; --card:#141c24; --card2:#1c2632; --border:#26323f; --text:#e8eef5; --muted:#93a4b5; --accent:#2dd4bf; --warn:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:12px; }
+    header { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; }
+    h1 { margin:0; font-size:20px; }
+    .badge { font-size:12px; color:var(--muted); background:var(--card); border:1px solid var(--border); padding:4px 10px; border-radius:99px; }
+    .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--card); border:1px solid var(--border); padding:10px 12px; border-radius:12px; }
+    button, select, label.btn { background:#22303e; color:var(--text); border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:13px; cursor:pointer; }
+    button.primary { background:#0d9488; border-color:#14b8a6; font-weight:600; }
+    label.ref-btn { border-color:rgba(245,158,11,.55); color:#fcd34d; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    input[type=file] { display:none; }
+    .slider { display:flex; align-items:center; gap:8px; margin-left:auto; font-size:13px; }
+    .ref-pill { display:none; align-items:center; gap:8px; background:var(--card2); border:1px solid rgba(245,158,11,.6); padding:4px 8px; border-radius:8px; font-size:12px; }
+    .ref-pill.show { display:inline-flex; }
+    .ref-pill img { width:28px; height:28px; object-fit:cover; border-radius:4px; }
+    .ref-pill button { padding:2px 6px; font-size:12px; }
+    .stage { position:relative; background:#070a0e; border:1px solid var(--border); border-radius:12px; overflow:hidden; min-height:360px; display:flex; align-items:center; justify-content:center; touch-action:none; }
+    canvas { max-width:100%; max-height:70vh; display:block; cursor:crosshair; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:10px; }
+    .stat { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:10px 14px; }
+    .stat .k { font-size:12px; color:var(--muted); }
+    .stat .v { font-size:24px; font-weight:700; margin-top:2px; color:var(--accent); }
+    .hint { font-size:13px; color:var(--muted); margin:0; }
+    .msg { font-size:13px; min-height:18px; }
+    .msg.err { color:#f87171; }
+    .msg.warn { color:#fbbf24; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>MobileCount · ONNX Demo</h1>
+    <span id="meta" class="badge">Đang tải model...</span>
+  </header>
+
+  <div class="bar">
+    <select id="samples"><option value="">-- Ảnh mẫu có sẵn --</option></select>
+    <label class="btn">Tải ảnh cần đếm<input id="file" type="file" accept="image/*"></label>
+    <label class="btn ref-btn">Ảnh mẫu riêng<input id="refFile" type="file" accept="image/*"></label>
+    <span id="refPill" class="ref-pill">
+      <img id="refThumb" alt="ref"><span>Đang dùng ảnh mẫu riêng</span><button id="clearRef" title="Xóa ảnh mẫu">✕</button>
+    </span>
+    <button id="undo">Xóa khung cuối</button>
+    <button id="clear">Xóa hết</button>
+    <button id="run" class="primary">Đếm ngay</button>
+    <div class="slider">
+      <span>Ngưỡng:</span>
+      <input id="th" type="range" min="0.05" max="0.90" step="0.01" value="0.30">
+      <strong id="thVal">0.30</strong>
+    </div>
+  </div>
+
+  <p class="hint">Khoanh gọn <b>1 vật mẫu</b> trên ảnh (hoặc tải <b>Ảnh mẫu riêng</b> để đếm sang nhiều ảnh khác). Kéo thanh <b>Ngưỡng</b> để lọc tức thì.</p>
+  <div id="msg" class="msg"></div>
+
+  <div class="stage"><canvas id="cv"></canvas></div>
+
+  <div class="stats">
+    <div class="stat"><div class="k">Số vật đếm được</div><div id="cnt" class="v">0</div></div>
+    <div class="stat"><div class="k">Chế độ mẫu</div><div id="boxCnt" class="v" style="color:var(--warn);font-size:18px">Chưa chọn</div></div>
+    <div class="stat"><div class="k">ONNX inference</div><div id="onnxMs" class="v" style="font-size:20px">-</div></div>
+    <div class="stat"><div class="k">Tổng thời gian</div><div id="totMs" class="v" style="font-size:20px">-</div></div>
+  </div>
+</div>
+
+<script>
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const fileEl = document.getElementById('file'), refFileEl = document.getElementById('refFile');
+const refPill = document.getElementById('refPill'), refThumb = document.getElementById('refThumb');
+const sampleEl = document.getElementById('samples'), thEl = document.getElementById('th'), thVal = document.getElementById('thVal');
+const msgEl = document.getElementById('msg'), metaEl = document.getElementById('meta');
+const cntEl = document.getElementById('cnt'), boxCntEl = document.getElementById('boxCnt');
+const onnxMsEl = document.getElementById('onnxMs'), totMsEl = document.getElementById('totMs');
+
+let img = null, currentSample = null, currentB64 = null, refB64 = null;
+let maxBoxes = 3, boxes = [], draft = null, points = [], busy = false;
+
+function setMsg(text, kind = '') { msgEl.textContent = text; msgEl.className = 'msg ' + kind; }
+
+function imgCoords(e) {
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) * (cv.width / r.width), (e.clientY - r.top) * (cv.height / r.height)];
+}
+
+function render() {
+  if (!img) return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(img, 0, 0);
+  const scale = Math.max(1, cv.width / 800);
+  ctx.lineWidth = 3 * scale;
+  ctx.strokeStyle = '#f59e0b';
+  for (const [x1, y1, x2, y2] of boxes) ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+  if (draft) {
+    ctx.setLineDash([6 * scale, 4 * scale]);
+    ctx.strokeRect(draft[0], draft[1], draft[2] - draft[0], draft[3] - draft[1]);
+    ctx.setLineDash([]);
+  }
+  const th = parseFloat(thEl.value);
+  let visible = 0;
+  for (const p of points) {
+    if (p.score < th) continue;
+    visible++;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4.5 * scale, 0, Math.PI * 2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fill();
+    ctx.lineWidth = 1.5 * scale;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+  }
+  cntEl.textContent = visible;
+  boxCntEl.textContent = refB64 ? 'Ảnh mẫu riêng' : (boxes.length ? `${boxes.length} khung trên ảnh` : 'Chưa chọn');
+}
+
+function loadImage(src, sampleName, b64) {
+  const next = new Image();
+  next.onload = () => {
+    img = next; currentSample = sampleName; currentB64 = b64;
+    boxes = []; points = []; setMsg('');
+    cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+    onnxMsEl.textContent = '-'; totMsEl.textContent = '-';
+    render();
+    if (refB64) predict();
+  };
+  next.src = src;
+}
+
+async function predict() {
+  if (!img || (!boxes.length && !refB64) || busy) return;
+  busy = true;
+  document.getElementById('run').disabled = true;
+  try {
+    const body = { boxes, threshold: parseFloat(thEl.value) };
+    if (currentSample) body.sample = currentSample;
+    else body.image_b64 = currentB64;
+    if (refB64) body.ref_image_b64 = refB64;
+    const res = await fetch('/api/predict', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Inference failed');
+    points = data.points || [];
+    onnxMsEl.textContent = `${data.latency_ms.onnx} ms`;
+    totMsEl.textContent = `${data.latency_ms.total} ms`;
+    render();
+  } catch (e) { setMsg(e.message, 'err'); }
+  finally { busy = false; document.getElementById('run').disabled = false; }
+}
+
+cv.addEventListener('pointerdown', e => {
+  if (!img) return;
+  cv.setPointerCapture(e.pointerId);
+  const [x, y] = imgCoords(e);
+  draft = [x, y, x, y];
+});
+cv.addEventListener('pointermove', e => {
+  if (!draft) return;
+  const [x, y] = imgCoords(e);
+  draft[2] = x; draft[3] = y;
+  render();
+});
+cv.addEventListener('pointerup', () => {
+  if (!draft) return;
+  const x1 = Math.min(draft[0], draft[2]), y1 = Math.min(draft[1], draft[3]);
+  const x2 = Math.max(draft[0], draft[2]), y2 = Math.max(draft[1], draft[3]);
+  draft = null;
+  if (x2 - x1 >= 6 && y2 - y1 >= 6) {
+    refB64 = null; refPill.classList.remove('show');
+    if (boxes.length >= maxBoxes) boxes.shift();
+    boxes.push([x1, y1, x2, y2]);
+    const ratio = ((x2 - x1) * (y2 - y1)) / (cv.width * cv.height);
+    setMsg(ratio > 0.35 ? 'Khung hơi lớn — hãy khoanh vừa khít ĐÚNG 1 vật mẫu.' : '', ratio > 0.35 ? 'warn' : '');
+    render();
+    predict();
+  } else { render(); }
+});
+
+fileEl.addEventListener('change', () => {
+  const f = fileEl.files[0]; if (!f) return;
+  sampleEl.value = '';
+  const reader = new FileReader();
+  reader.onload = () => loadImage(reader.result, null, reader.result);
+  reader.readAsDataURL(f);
+});
+refFileEl.addEventListener('change', () => {
+  const f = refFileEl.files[0]; if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    refB64 = reader.result; boxes = [];
+    refThumb.src = refB64; refPill.classList.add('show');
+    setMsg(''); render(); predict();
+  };
+  reader.readAsDataURL(f);
+});
+document.getElementById('clearRef').onclick = () => {
+  refB64 = null; refFileEl.value = ''; refPill.classList.remove('show');
+  points = []; render();
+};
+sampleEl.addEventListener('change', () => {
+  if (sampleEl.value) loadImage('/samples/' + encodeURIComponent(sampleEl.value), sampleEl.value, null);
+});
+thEl.addEventListener('input', () => { thVal.textContent = parseFloat(thEl.value).toFixed(2); render(); });
+document.getElementById('undo').onclick = () => { boxes.pop(); points = []; render(); if (boxes.length) predict(); };
+document.getElementById('clear').onclick = () => {
+  boxes = []; refB64 = null; refPill.classList.remove('show'); points = [];
+  onnxMsEl.textContent = '-'; totMsEl.textContent = '-'; setMsg(''); render();
+};
+document.getElementById('run').onclick = predict;
+
+(async () => {
+  const info = await (await fetch('/api/info')).json();
+  maxBoxes = info.max_boxes || 3;
+  metaEl.textContent = `${info.backbone} · ${info.image_size}px · ${info.mode}`;
+  thEl.value = info.default_threshold; thVal.textContent = Number(info.default_threshold).toFixed(2);
+  for (const name of info.samples || []) {
+    const opt = document.createElement('option'); opt.value = name; opt.textContent = name;
+    sampleEl.appendChild(opt);
+  }
+  if (info.samples && info.samples.length) {
+    sampleEl.value = info.samples[0];
+    loadImage('/samples/' + encodeURIComponent(info.samples[0]), info.samples[0], null);
+  }
+})();
+</script>
+</body>
+</html>

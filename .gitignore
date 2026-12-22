@@ -1,0 +1,27 @@
+# Python / tests
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+
+# Agent & local IDE files
+AGENTS.md
+CLAUDE.md
+.agents/
+.claude/
+.codex/
+.cursor/
+
+# Mobile app (excluded from this repo for now)
+demo_app/
+
+# Datasets, checkpoints, exports & build artifacts (host models via GitHub Releases / HF)
+data/
+runs/
+exports/
+dist/
+*.pt
+*.onnx
+*.mlpackage/
+.DS_Store

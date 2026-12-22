@@ -1,0 +1,38 @@
+seed: 42
+model:
+  backbone: convnext_tiny_dinov3
+  feature_norm: group
+  channels: 128
+  pretrained: true
+  density: true
+  matching: cross_attn
+  verify: true
+data:
+  train: [data/mixcount/train.jsonl]
+  val: [data/mixcount/validation.jsonl]
+  image_size: 640
+  exemplar_size: 96
+  negative_prob: 0.25
+  external_positive_prob: 0.25
+  eval_negatives: true
+  radius: 1
+  tasks: image
+train:
+  epochs: 15
+  batch_size: 16
+  workers: 4
+  lr_backbone: 0.00005
+  lr_head: 0.0003
+  weight_decay: 0.0001
+  warmup_epochs: 1
+  precision: bf16
+  clip_grad: 5.0
+  checkpoint_steps: 250
+  freeze_bn: false
+  density_weight: 0.5
+  count_weight: 0.1
+  empty_divisor: 1024.0
+  output: runs/mobilecount_v4_convnext_dinov3_all6
+  threshold: 0.3
+  peak_kernel: 3
+  match_radius: 8.0
