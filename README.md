@@ -2,6 +2,10 @@
 
 Đếm mọi loại đối tượng theo mẫu trực quan (visual exemplar counting) chạy **100% offline**, không cần text encoder hay tập lớp cố định. Chỉ cần khoanh **1–3 vật mẫu** trên ảnh (hoặc tải **1 ảnh mẫu riêng**) để đếm tất cả các vật thể cùng loại trong cảnh.
 
+![MobileCount V4 Demo Preview](demo/preview.jpg)
+
+> **Tải nhanh model ONNX FP16 (`55 MB`):** vào [Releases v0.1.0](https://github.com/tanphan07/MobileCount/releases/tag/v0.1.0) tải `mobilecount_fp16.onnx` + `metadata.json` vào `exports/v4_convnext_dinov3_ep15/onnx/` rồi chạy `python demo/onnx_app.py`.
+
 ---
 
 ## 1. Kiến trúc & mốc kết quả hiện tại (V4)
